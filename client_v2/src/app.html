@@ -26,7 +26,11 @@
 		<script>
 			(function () {
 				try {
-					var p = localStorage.getItem('spoolman-v2-theme') || 'system';
+					var account = document.querySelector('meta[name="spoolman-account"]');
+					var namespace = account ? account.getAttribute('content') || '' : null;
+					var key = 'spoolman-v2-theme';
+					if (namespace !== null) key = namespace + ':' + key;
+					var p = localStorage.getItem(key) || 'system';
 					var t =
 						p === 'light' || p === 'dark'
 							? p

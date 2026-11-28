@@ -1,5 +1,6 @@
 import { goto } from '$app/navigation';
 import { browser } from '$app/environment';
+import { storageKey } from '$lib/utils/storageKey';
 
 // The dashboard's view mode — which field its cards group by — lives in the URL, so a
 // particular board can be bookmarked and shared. It is also mirrored to localStorage, so
@@ -23,7 +24,7 @@ export function fieldKeyFromUrl(params: URLSearchParams): string | null {
 export function rememberedFieldKey(): string | null {
 	if (!browser) return null;
 	try {
-		return localStorage.getItem(LAST_VIEW_KEY);
+		return localStorage.getItem(storageKey(LAST_VIEW_KEY));
 	} catch {
 		// Private-mode / storage-disabled browsers: the URL and the default still work.
 		return null;
@@ -33,7 +34,7 @@ export function rememberedFieldKey(): string | null {
 export function rememberFieldKey(key: string): void {
 	if (!browser) return;
 	try {
-		localStorage.setItem(LAST_VIEW_KEY, key);
+		localStorage.setItem(storageKey(LAST_VIEW_KEY), key);
 	} catch {
 		/* nothing to do — remembering the view is a convenience, not a requirement */
 	}

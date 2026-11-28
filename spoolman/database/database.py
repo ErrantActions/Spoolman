@@ -14,11 +14,15 @@ from os import PathLike
 from pathlib import Path
 from typing import NamedTuple
 
+from alembic import command
+from alembic.config import Config
 from scheduler.asyncio.scheduler import Scheduler
 from sqlalchemy import URL, event
+from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
-from spoolman import env
+from spoolman import env, tenant
 from spoolman.prometheus.metrics import filament_metrics, spool_metrics
 
 logger = logging.getLogger(__name__)
@@ -113,7 +117,7 @@ class Database:
             and self.connection_url.database != ":memory:"
         )
 
-    def connect(self) -> None:
+    def connect(self, *, pooled: bool = True) -> None:
         """Connect to the database."""
         if env.get_logging_level() == logging.DEBUG:
             logging.getLogger("sqlalchemy.engine").setLevel(logging.INFO)
@@ -122,6 +126,8 @@ class Database:
         if self.connection_url.drivername == "sqlite+aiosqlite":
             connect_args["timeout"] = 60
         connection_options = {}
+        if not pooled:
+            connection_options["poolclass"] = NullPool
         if self.connection_url.drivername == "mysql+aiomysql":
             connection_options["pool_recycle"] = 3600
         self.engine = create_async_engine(
@@ -254,6 +260,78 @@ class Database:
 
 
 __db: Database | None = None
+_tenant_databases: dict[int, Database] = {}
+_tenant_initialization = asyncio.Lock()
+
+
+async def current_database() -> Database:
+    """Return only the database selected by this request's validated account."""
+    if not tenant.enabled():
+        if __db is None:
+            raise RuntimeError("DB is not setup.")
+        return __db
+    account = tenant.require_account()
+    if (env.get_data_dir() / "spoolman.db").is_symlink():
+        raise RuntimeError("An account database must not be a symlink.")
+    if account in _tenant_databases:
+        return _tenant_databases[account]
+    async with _tenant_initialization:
+        if account in _tenant_databases:
+            return _tenant_databases[account]
+        database = Database(get_connection_url())
+        if not database.is_file_based_sqlite():
+            raise RuntimeError("Account-isolated multi-user mode requires SQLite.")
+        database.connect(pooled=False)
+        if database.engine is None:
+            raise RuntimeError("Inventory database engine was not created.")
+        project = Path(__file__).resolve().parents[2]
+        config = Config(str(project / "alembic.ini"))
+        config.set_main_option("script_location", str(project / "migrations"))
+        config.attributes["configure_logger"] = False
+        initialized = False
+        try:
+            async with database.engine.begin() as connection:
+                # SQLite's legacy transaction mode does not include DDL until an explicit BEGIN.
+                await connection.exec_driver_sql("BEGIN IMMEDIATE")
+
+                def migrate(sync_connection: Connection) -> None:
+                    config.attributes["connection"] = sync_connection
+                    command.upgrade(config, "head")
+
+                await connection.run_sync(migrate)
+            _tenant_databases[account] = database
+            initialized = True
+        finally:
+            if not initialized:
+                await database.engine.dispose()
+        return database
+
+
+async def close_databases() -> None:
+    """Release shared-process database resources without deleting account data."""
+    global _tenant_initialization  # noqa: PLW0603
+    for database in _tenant_databases.values():
+        if database.engine is not None:
+            await database.engine.dispose()
+    _tenant_databases.clear()
+    _tenant_initialization = asyncio.Lock()
+    if __db is not None and __db.engine is not None:
+        await __db.engine.dispose()
+
+
+def existing_accounts() -> list[int]:
+    """Enumerate existing stores for trusted scheduled maintenance only."""
+    directory = tenant.inventory_root() / "users"
+    if directory.is_symlink():
+        raise RuntimeError("Inventory account directories must not be symlinks.")
+    if not directory.is_dir():
+        return []
+    accounts = []
+    for entry in directory.iterdir():
+        if entry.name.isdecimal() and int(entry.name) > 0 and (entry / "spoolman.db").is_file():
+            tenant.account_directory(directory.parent, int(entry.name))
+            accounts.append(int(entry.name))
+    return sorted(accounts)
 
 
 def setup_db(connection_url: URL) -> None:
@@ -275,18 +353,21 @@ async def backup_global_db(num_backups: int = 5) -> BackupResult:
         BackupResult: The newest backup and whether it was created by this call.
 
     """
-    if __db is None:
-        raise RuntimeError("DB is not setup.")
+    database = await current_database()
     # Off the event loop: the copy is blocking, and can wait on a lock held by our own connection.
-    return await asyncio.to_thread(__db.backup_and_rotate, env.get_backups_dir(), num_backups=num_backups)
+    return await asyncio.to_thread(database.backup_and_rotate, env.get_backups_dir(), num_backups=num_backups)
 
 
 async def _backup_task() -> BackupResult:
     """Perform scheduled backup of the database."""
     logger.info("Performing scheduled database backup.")
-    if __db is None:
-        raise RuntimeError("DB is not setup.")
-    return await asyncio.to_thread(__db.backup_and_rotate, env.get_backups_dir(), num_backups=5)
+    if tenant.enabled():
+        result = BackupResult(None, created=False)
+        for account in existing_accounts():
+            with tenant.account_scope(account):
+                result = await backup_global_db()
+        return result
+    return await backup_global_db()
 
 
 async def _metrics() -> None:
@@ -305,6 +386,10 @@ def schedule_tasks(scheduler: Scheduler) -> None:
         scheduler: The scheduler to use for scheduling tasks.
 
     """
+    if tenant.enabled():
+        if env.is_automatic_backup_enabled():
+            scheduler.daily(datetime.time(hour=0, minute=0, second=0), _backup_task)  # type: ignore[arg-type]
+        return
     if __db is None:
         raise RuntimeError("DB is not setup.")
     if env.is_metrics_enabled():
@@ -333,9 +418,10 @@ async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
         The database session.
 
     """
-    if __db is None or __db.session_maker is None:
+    database = await current_database()
+    if database.session_maker is None:
         raise RuntimeError("DB is not setup.")
-    async with __db.session_maker() as session:
+    async with database.session_maker() as session:
         try:
             yield session
             await session.commit()

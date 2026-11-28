@@ -2,6 +2,7 @@
 
 import logging
 import subprocess
+import sys
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 
@@ -13,11 +14,11 @@ from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 from prometheus_client import generate_latest
 from scheduler.asyncio.scheduler import Scheduler
 
-from spoolman import env, externaldb, security, update_check
+from spoolman import env, externaldb, security, tenant, update_check
 from spoolman.api.v1.router import app as v1_app
 from spoolman.client import SinglePageApplication, render_config_js
 from spoolman.database import database
-from spoolman.prometheus.metrics import registry
+from spoolman.prometheus.metrics import account_metrics, registry
 
 # Define a console logger
 console_handler = logging.StreamHandler()
@@ -66,8 +67,12 @@ app.mount(env.get_base_path() + "/api/v1", v1_app)
         "Get app metrics for prometheusIf enabled SPOOLMAN_METRICS_ENABLED returned metrics by Spools and Filaments"
     ),
 )
-def get_metrics() -> bytes:
+async def get_metrics() -> bytes:
     """Return prometheus metrics."""
+    if tenant.enabled():
+        async for session in database.get_db_session():
+            return await account_metrics(session)
+        raise RuntimeError("Account metrics session was not available.")
     return generate_latest(registry)
 
 
@@ -187,6 +192,8 @@ def add_cors_middleware() -> None:
 add_trusted_origin_middleware()
 add_trusted_host_middleware()
 add_cors_middleware()
+if tenant.enabled():
+    app.add_middleware(tenant.TenantMiddleware)
 
 
 def add_file_logging() -> None:
@@ -224,14 +231,22 @@ async def startup() -> None:
     logger.info("Using backups directory: %s", env.get_backups_dir().resolve())
 
     logger.info("Setting up database...")
-    database.setup_db(database.get_connection_url())
-
-    logger.info("Performing migrations...")
-    # Run alembic in a subprocess.
-    # There is some issue with the uvicorn worker that causes the process to hang when running alembic directly.
-    # See: https://github.com/sqlalchemy/alembic/discussions/1155
-    project_root = Path(__file__).parent.parent
-    subprocess.run(["alembic", "upgrade", "head"], check=True, cwd=project_root)  # noqa: ASYNC221, S607
+    if tenant.enabled():
+        if (env.get_data_dir() / "spoolman.db").exists():
+            raise RuntimeError(
+                "Multi-user inventory root contains unassigned legacy data; explicit migration required."
+            )
+        logger.info("Multi-user mode: one server, account-routed database sessions.")
+    else:
+        database.setup_db(database.get_connection_url())
+        logger.info("Performing migrations...")
+        project_root = Path(__file__).parent.parent
+        subprocess.run(  # noqa: ASYNC221
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
+            check=True,
+            cwd=project_root,
+            stdin=subprocess.DEVNULL,
+        )
 
     # Setup scheduler
     schedule = Scheduler()
@@ -256,6 +271,12 @@ async def startup() -> None:
         )
         logger.warning("!!!! WARNING !!!!")
         logger.warning("!!!! WARNING !!!!")
+
+
+@app.on_event("shutdown")
+async def shutdown() -> None:
+    """Close database resources held by the single server."""
+    await database.close_databases()
 
 
 if __name__ == "__main__":

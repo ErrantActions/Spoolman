@@ -15,6 +15,19 @@ Spoolman is a self-hosted web service designed to help you efficiently manage yo
 [![GitHub Sponsors](https://img.shields.io/github/sponsors/Donkie?logo=githubsponsors&logoColor=EA4AAA&color=EA4AAA)](https://github.com/sponsors/Donkie)
 
 ### Features
+* **Saved OrcaSlicer filament profiles**: In the default web client, save and edit individual
+  Orca filament JSON presets on a filament or spool. Shared filament presets appear on its
+  spools; save an independent spool-specific copy to retain tuning without changing the
+  shared default. The common-settings form and advanced JSON editor preserve other settings.
+  Manage named printers and nozzle sizes in Settings, and record which printer/nozzle a profile
+  was tuned for. These are informational, not compatibility restrictions. Download a saved
+  preset and import it in OrcaSlicer using **File → Import → Import Configs**.
+  Export individual filament JSON presets from OrcaSlicer to upload here; preset bundles,
+  printer/process presets, and automatic Orca synchronization are not supported.
+  Inherited presets still require their base preset in OrcaSlicer; existing compatibility
+  settings in uploaded files are preserved, not added by Spoolman.
+  Printer deletion keeps profiles and clears their printer association; deleting an owning
+  filament or spool removes its profiles. This feature is not available in the legacy React UI.
 * **Filament Management**: Keep comprehensive records of filament types, manufacturers, and individual spools.
 * **API Integration**: The [REST API](https://donkie.github.io/Spoolman/) allows easy integration with other software, facilitating automated workflows and data exchange.
 * **Real-Time Updates**: Stay informed with live spool updates through Websockets, providing immediate feedback during printing operations.

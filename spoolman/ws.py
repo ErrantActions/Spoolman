@@ -5,6 +5,7 @@ import logging
 from fastapi import WebSocket
 from starlette.websockets import WebSocketState
 
+from spoolman import tenant
 from spoolman.api.v1.models import Event
 
 logger = logging.getLogger(__name__)
@@ -105,10 +106,20 @@ class WebsocketManager:
     def __init__(self) -> None:
         """Initialize."""
         self.tree = SubscriptionTree()
+        self.account_trees: dict[int, SubscriptionTree] = {}
+
+    def scoped_tree(self) -> SubscriptionTree:
+        """Select an account event tree, never the standalone/global tree in managed mode."""
+        if not tenant.enabled():
+            return self.tree
+        account = tenant.require_account()
+        if account not in self.account_trees:
+            self.account_trees[account] = SubscriptionTree()
+        return self.account_trees[account]
 
     def connect(self, pool: tuple[str, ...], websocket: WebSocket) -> None:
         """Connect a websocket."""
-        self.tree.add(pool, websocket)
+        self.scoped_tree().add(pool, websocket)
         logger.info(
             "Client %s is now listening on pool %s",
             websocket.client.host if websocket.client else "?",
@@ -117,7 +128,7 @@ class WebsocketManager:
 
     def disconnect(self, pool: tuple[str, ...], websocket: WebSocket) -> None:
         """Disconnect a websocket."""
-        self.tree.remove(pool, websocket)
+        self.scoped_tree().remove(pool, websocket)
         logger.info(
             "Client %s has stopped listening on pool %s",
             websocket.client.host if websocket.client else "?",
@@ -126,7 +137,7 @@ class WebsocketManager:
 
     async def send(self, pool: tuple[str, ...], evt: Event) -> None:
         """Send a message to all websockets in a pool."""
-        await self.tree.send(pool, evt)
+        await self.scoped_tree().send(pool, evt)
 
 
 websocket_manager = WebsocketManager()

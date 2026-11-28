@@ -18,6 +18,7 @@
 	import SectionLabel from '../SectionLabel.svelte';
 	import ExtraFieldsSection from '../ExtraFieldsSection.svelte';
 	import TagsSection from '../TagsSection.svelte';
+	import PrintProfiles from '../profiles/PrintProfiles.svelte';
 	import Breadcrumbs from '../Breadcrumbs.svelte';
 	import FieldGrid from '../FieldGrid.svelte';
 	import Field from '../Field.svelte';
@@ -460,6 +461,9 @@
 			<ExtraFieldsSection entity="filament" extra={filament.extra} onchange={extraSaver.change} manage />
 
 			<TagsSection kind="filament" id={filament.id} tags={filament.tags} />
+			{#key filament.id}
+				<PrintProfiles filamentId={Number(filament.id)} />
+			{/key}
 		</div>
 
 		<div class="col">

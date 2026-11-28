@@ -17,6 +17,7 @@ from spoolman.extra_field_registry import (
     ExtraFieldParameters,
     ExtraFieldType,
     add_or_update_extra_field,
+    cache_key,
     extra_field_cache,
     get_extra_fields,
     validate_extra_field,
@@ -57,7 +58,7 @@ async def delete_extra_field(db: AsyncSession, entity_type: EntityType, key: str
     await db_setting.update(db=db, definition=setting_def, value=json.dumps(jsonable_encoder(extra_fields)))
 
     # Update cache
-    extra_field_cache[entity_type] = extra_fields
+    extra_field_cache[cache_key(entity_type)] = extra_fields
 
     logger.info("Deleted extra field %r for entity type %r.", key, entity_type.name)
 

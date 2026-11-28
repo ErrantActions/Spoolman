@@ -35,6 +35,26 @@ replacing the React / Refine / Ant Design stack in `client/`.
 > combined free-text or color-similarity search); status/diameter filters were
 > dropped as the API can't express them.
 
+## Orca filament profiles
+
+In the default Svelte UI, open a filament or spool in **Library**, then find
+**Orca filament profiles** in its inspector. Import an individual filament `.json`
+file (not an archive), edit common settings or the complete advanced JSON, and
+explicitly save or download `.json`.
+
+Filament profiles are shared defaults. From a spool, **Customize for this spool**
+and **Save for this spool** create independent snapshots without modifying the
+shared original. **Save as copy** duplicates within the current scope; **Save as
+shared copy** explicitly creates a new filament default. There is no live
+inheritance between saved profiles.
+
+Manage named printers and suggested nozzle diameters under **Settings → Printers**.
+The printer/nozzle metadata records what a profile was created or tuned for; it
+never restricts printers. Original Orca compatibility conditions, unknown settings
+and `inherits` are retained and can be edited in advanced JSON. Referenced base
+presets must already exist in Orca. Common array edits retain later extruder
+entries. Changes are not autosaved; validation/server errors keep the draft open.
+
 ## Data flow (server does the work)
 
 Filtering, sorting, searching, **aggregation** and pagination are the server's
@@ -149,6 +169,19 @@ src/
 - **Live** — `api/live.ts` opens one WebSocket per resource; `liveSync` applies
   events to the cache, so cache-backed views update instantly and the paginated
   list refetches. `api/map.ts` maps every payload to domain types.
+
+## Browser storage privacy
+
+When an account gateway injects `<meta name="spoolman-account" content="account-123">`
+inside `<head>` before the theme bootstrap script, browser preference keys are
+prefixed with `account-123:`. This includes the language, first-paint theme,
+scanner pairing and authentication-reload cooldown. Namespaced pages never read
+or migrate unscoped preferences; standalone deployments without the meta tag keep
+their original keys. The namespace is a non-secret identifier, not a credential.
+
+The client has no persistent account-data cache or IndexedDB database. Its
+`static/sw.js` only deletes legacy service-worker caches and unregisters itself;
+it does not cache requests.
 
 ## Develop
 

@@ -12,6 +12,8 @@ from urllib import parse
 
 from platformdirs import user_data_dir
 
+from spoolman import tenant
+
 logger = logging.getLogger(__name__)
 
 
@@ -357,6 +359,9 @@ def get_data_dir() -> Path:
         data_dir = Path(env_data_dir)
     else:
         data_dir = Path(user_data_dir("spoolman"))
+    account = tenant.current_account() if tenant.enabled() else None
+    if account is not None:
+        return tenant.account_directory(data_dir, account)
     data_dir.mkdir(parents=True, exist_ok=True)
     return data_dir
 
@@ -368,6 +373,10 @@ def get_logs_dir() -> Path:
         Path: The logs directory.
 
     """
+    if tenant.enabled() and tenant.current_account() is not None:
+        logs_dir = get_data_dir() / "logs"
+        logs_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        return logs_dir
     env_logs_dir = os.getenv("SPOOLMAN_DIR_LOGS")
     if env_logs_dir is not None:
         logs_dir = Path(env_logs_dir)
@@ -384,6 +393,10 @@ def get_backups_dir() -> Path:
         Path: The backups directory.
 
     """
+    if tenant.enabled() and tenant.current_account() is not None:
+        backups_dir = get_data_dir() / "backups"
+        backups_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        return backups_dir
     env_backups_dir = os.getenv("SPOOLMAN_DIR_BACKUPS")
     if env_backups_dir is not None:
         backups_dir = Path(env_backups_dir)
@@ -395,6 +408,8 @@ def get_backups_dir() -> Path:
 
 def get_cache_dir() -> Path:
     """Get the cache directory."""
+    if tenant.enabled():
+        return tenant.inventory_root() / "cache"
     return get_data_dir() / "cache"
 
 

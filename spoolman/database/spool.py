@@ -1103,6 +1103,7 @@ async def update(
 async def delete(db: AsyncSession, spool_id: int) -> None:
     """Delete a spool object."""
     spool = await get_by_id(db, spool_id)
+    await db.execute(sqlalchemy.delete(models.PrintProfile).where(models.PrintProfile.spool_id == spool_id))
     await db.delete(spool)
     # Commit before notifying so the deletion is durable and visible to subsequent
     # requests; post-commit notification must be the last, infallible step.
@@ -1167,8 +1168,8 @@ async def use_weight(db: AsyncSession, spool_id: int, weight: float) -> models.S
     return spool
 
 
-async def use_length(db: AsyncSession, spool_id: int, length: float) -> models.Spool:
-    """Consume filament from a spool by length.
+async def use_length_in_transaction(db: AsyncSession, spool_id: int, length: float) -> models.Spool:
+    """Stage length consumption; the caller commits and publishes the change.
 
     Increases the used_weight attribute of the spool.
     Updates the first_used and last_used attributes where appropriate.
@@ -1208,9 +1209,15 @@ async def use_length(db: AsyncSession, spool_id: int, length: float) -> models.S
         spool.first_used = datetime.utcnow().replace(microsecond=0)
     spool.last_used = datetime.utcnow().replace(microsecond=0)
 
-    await db.commit()
-    await spool_changed(spool, EventType.UPDATED)
     return spool
+
+
+async def use_length(db: AsyncSession, spool_id: int, length: float) -> models.Spool:
+    """Consume filament by length, committing before notifying listeners."""
+    item = await use_length_in_transaction(db, spool_id, length)
+    await db.commit()
+    await spool_changed(item, EventType.UPDATED)
+    return item
 
 
 async def measure(db: AsyncSession, spool_id: int, weight: float) -> models.Spool:

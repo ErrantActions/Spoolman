@@ -9,6 +9,8 @@
 // display: someone who sized the list on a big monitor gets that width back there
 // after working in a narrow window, instead of having it quietly whittled down.
 
+import { storageKey } from '$lib/utils/storageKey';
+
 const KEY = 'spoolman-v2-list-width';
 
 /** Narrowest the list may get. Below this the row's fixed columns (id, fill,
@@ -66,7 +68,7 @@ class ListWidth {
 function read(): number {
 	if (typeof localStorage === 'undefined') return LIST_DEFAULT;
 	try {
-		const raw = localStorage.getItem(KEY);
+		const raw = localStorage.getItem(storageKey(KEY));
 		return raw === null ? LIST_DEFAULT : clampListWidth(Number(raw));
 	} catch {
 		// Corrupt entry or storage disabled: the default width is no worse than
@@ -78,7 +80,7 @@ function read(): number {
 function write(px: number) {
 	if (typeof localStorage === 'undefined') return;
 	try {
-		localStorage.setItem(KEY, String(px));
+		localStorage.setItem(storageKey(KEY), String(px));
 	} catch {
 		/* nothing to do — remembering the width is a convenience, not a requirement */
 	}

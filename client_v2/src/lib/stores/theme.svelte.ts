@@ -4,6 +4,8 @@
 // flash of the wrong theme before this store hydrates; from then on `apply()`
 // keeps <html data-theme> and the theme-color meta in sync reactively.
 
+import { storageKey } from '$lib/utils/storageKey';
+
 export type ThemePref = 'system' | 'light' | 'dark';
 
 const KEY = 'spoolman-v2-theme';
@@ -26,7 +28,7 @@ class ThemeState {
 
 	constructor() {
 		if (typeof localStorage !== 'undefined') {
-			const stored = localStorage.getItem(KEY);
+			const stored = localStorage.getItem(storageKey(KEY));
 			if (stored === 'light' || stored === 'dark' || stored === 'system') this.pref = stored;
 		}
 		if (typeof matchMedia !== 'undefined') {
@@ -52,7 +54,7 @@ class ThemeState {
 
 	setPref(p: ThemePref) {
 		this.pref = p;
-		if (typeof localStorage !== 'undefined') localStorage.setItem(KEY, p);
+		if (typeof localStorage !== 'undefined') localStorage.setItem(storageKey(KEY), p);
 	}
 }
 

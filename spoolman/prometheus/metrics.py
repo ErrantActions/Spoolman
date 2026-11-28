@@ -4,7 +4,7 @@ import logging
 from collections.abc import Callable
 
 import sqlalchemy
-from prometheus_client import REGISTRY, Gauge, make_asgi_app
+from prometheus_client import REGISTRY, CollectorRegistry, Gauge, generate_latest, make_asgi_app
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager
 
@@ -43,6 +43,56 @@ metrics_app = make_asgi_app()
 
 # The label sets each gauge was last given, so the next refresh knows which ones are gone.
 _published: dict[Gauge, set[tuple]] = {}
+
+
+async def account_metrics(db: AsyncSession) -> bytes:
+    """Build a fresh account-only registry rather than reuse another user's labels."""
+    scoped = CollectorRegistry()
+    definitions = (
+        ("spool_price", "Total Spool price", ["spool_id", "filament_id"]),
+        ("spool_weight_used", "Spool Used Weight in grams", ["spool_id", "filament_id"]),
+        ("spool_initial_weight", "Spool Net weight in grams", ["spool_id", "filament_id"]),
+        ("filament_info", "Filament information", ["filament_id", "vendor", "name", "material", "color"]),
+        ("filament_density", "Density of filament gram/cm3", ["filament_id"]),
+        ("filament_diameter", "Diameter of filament", ["filament_id"]),
+        ("filament_weight", "Net weight of filament", ["filament_id"]),
+    )
+    gauges = {
+        name: Gauge(f"{PREFIX}_{name}", description, labels, registry=scoped)
+        for name, description, labels in definitions
+    }
+    rows = await db.execute(
+        sqlalchemy.select(models.Spool).where(
+            sqlalchemy.or_(models.Spool.archived.is_(False), models.Spool.archived.is_(None)),
+        )
+    )
+    for row in rows.unique().scalars():
+        labels = (str(row.id), str(row.filament_id))
+        for name, value in (
+            ("spool_price", row.price),
+            ("spool_initial_weight", row.initial_weight),
+            ("spool_weight_used", row.used_weight),
+        ):
+            if value is not None:
+                gauges[name].labels(*labels).set(value)
+    rows = await db.execute(
+        sqlalchemy.select(models.Filament)
+        .options(contains_eager(models.Filament.vendor))
+        .join(models.Filament.vendor, isouter=True)
+    )
+    for row in rows.unique().scalars():
+        vendor = row.vendor.name if row.vendor is not None else "-"
+        gauges["filament_info"].labels(
+            str(row.id), vendor, row.name or "", row.material or "", row.color_hex or ""
+        ).set(1)
+        for name, value in (
+            ("filament_density", row.density),
+            ("filament_diameter", row.diameter),
+            ("filament_weight", row.weight),
+        ):
+            if value is not None:
+                gauges[name].labels(str(row.id)).set(value)
+    return generate_latest(scoped)
 
 
 def _publish(gauge: Gauge, values: dict[tuple, float]) -> None:

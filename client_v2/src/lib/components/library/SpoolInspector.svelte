@@ -3,6 +3,7 @@
 	   Every href below comes from a src/lib/library/params.ts helper, which already
 	   resolves against the deploy base path; resolving again would double-apply it. */
 	import Swatch from '../Swatch.svelte';
+	import { storageKey } from '$lib/utils/storageKey';
 	import Button from '../Button.svelte';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
 	import NumberInput from '../NumberInput.svelte';
@@ -19,6 +20,7 @@
 	import SectionLabel from '../SectionLabel.svelte';
 	import ExtraFieldsSection from '../ExtraFieldsSection.svelte';
 	import TagsSection from '../TagsSection.svelte';
+	import PrintProfiles from '../profiles/PrintProfiles.svelte';
 	import Breadcrumbs from '../Breadcrumbs.svelte';
 	import FieldGrid from '../FieldGrid.svelte';
 	import Field from '../Field.svelte';
@@ -170,7 +172,7 @@
 
 	function loadAdjustMode(): AdjustMode {
 		if (typeof localStorage === 'undefined') return 'length';
-		const v = localStorage.getItem(ADJUST_MODE_KEY);
+		const v = localStorage.getItem(storageKey(ADJUST_MODE_KEY));
 		return v === 'weight' || v === 'measured_weight' ? v : 'length';
 	}
 
@@ -196,7 +198,7 @@
 	function setAdjustMode(mode: AdjustMode) {
 		adjustMode = mode;
 		resetAdjustInput();
-		if (typeof localStorage !== 'undefined') localStorage.setItem(ADJUST_MODE_KEY, mode);
+		if (typeof localStorage !== 'undefined') localStorage.setItem(storageKey(ADJUST_MODE_KEY), mode);
 	}
 	async function applyAdjust() {
 		const v = parseFloat(adjustVal);
@@ -517,6 +519,9 @@
 			<ExtraFieldsSection entity="spool" extra={spool.extra} onchange={extraSaver.change} manage />
 
 			<TagsSection kind="spool" id={spool.id} tags={spool.tags} />
+			{#key `${spool.id}:${spool.filamentId}`}
+				<PrintProfiles filamentId={Number(spool.filamentId)} spoolId={Number(spool.id)} />
+			{/key}
 		</div>
 
 		<div class="col">

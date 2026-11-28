@@ -10,6 +10,8 @@
 // that grows a new filament shows it, and a key that no longer matches anything
 // (a renamed location, a deleted filament) is simply never asked about again.
 
+import { storageKey } from '$lib/utils/storageKey';
+
 const KEY = 'spoolman-v2-collapsed-groups';
 
 /** Storage identity of a group row — the same pair the list keys its rows on. */
@@ -40,7 +42,7 @@ class CollapsedGroups {
 function read(): string[] {
 	if (typeof localStorage === 'undefined') return [];
 	try {
-		const raw = localStorage.getItem(KEY);
+		const raw = localStorage.getItem(storageKey(KEY));
 		const parsed: unknown = raw ? JSON.parse(raw) : [];
 		return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
 	} catch {
@@ -52,7 +54,7 @@ function read(): string[] {
 function write(ids: string[]) {
 	if (typeof localStorage === 'undefined') return;
 	try {
-		localStorage.setItem(KEY, JSON.stringify(ids));
+		localStorage.setItem(storageKey(KEY), JSON.stringify(ids));
 	} catch {
 		/* nothing to do — remembering the collapse is a convenience, not a requirement */
 	}

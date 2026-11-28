@@ -2,8 +2,9 @@
 
 from datetime import datetime
 from typing import Optional
+from uuid import uuid4
 
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, ForeignKey, Integer, String, Text
 from sqlalchemy.ext.asyncio import AsyncAttrs
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -84,6 +85,7 @@ class Spool(Base):
     __tablename__ = "spool"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    usage_uuid: Mapped[str] = mapped_column(String(36), unique=True, default=lambda: str(uuid4()))
     registered: Mapped[datetime] = mapped_column()
     first_used: Mapped[datetime | None] = mapped_column()
     last_used: Mapped[datetime | None] = mapped_column()
@@ -118,6 +120,54 @@ class Setting(Base):
     key: Mapped[str] = mapped_column(String(64), primary_key=True, index=True)
     value: Mapped[str] = mapped_column(Text())
     last_updated: Mapped[datetime] = mapped_column()
+
+
+class UsageReceipt(Base):
+    """Durable consumption acknowledgement, retained even after a spool is deleted."""
+
+    __tablename__ = "usage_receipt"
+
+    event_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    installation_id: Mapped[str] = mapped_column(String(36), index=True)
+    binding_id: Mapped[str] = mapped_column(String(36), index=True)
+    spool_id: Mapped[int] = mapped_column()
+    spool_uuid: Mapped[str] = mapped_column(String(36))
+    length_um: Mapped[int] = mapped_column(BigInteger())
+    state: Mapped[str] = mapped_column(String(16))
+    error: Mapped[str | None] = mapped_column(String(256))
+    received_at: Mapped[datetime] = mapped_column()
+
+
+class Printer(Base):
+    """A named printer used as informational tuning metadata, not a compatibility rule."""
+
+    __tablename__ = "printer"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(128))
+    nozzle_diameters: Mapped[str] = mapped_column(Text())
+    comment: Mapped[str | None] = mapped_column(String(1024))
+
+
+class PrintProfile(Base):
+    """An intact Orca filament preset owned by a filament or an individual spool.
+
+    Deliberately no relationships from the inventory models: their joinedload("*") reads
+    must not pull potentially large preset files into every inventory response.
+    """
+
+    __tablename__ = "print_profile"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(128))
+    filament_id: Mapped[int | None] = mapped_column(ForeignKey("filament.id", ondelete="CASCADE"), index=True)
+    spool_id: Mapped[int | None] = mapped_column(ForeignKey("spool.id", ondelete="CASCADE"), index=True)
+    printer_id: Mapped[int | None] = mapped_column(ForeignKey("printer.id", ondelete="SET NULL"), index=True)
+    nozzle_diameter: Mapped[float | None] = mapped_column()
+    notes: Mapped[str | None] = mapped_column(String(4096))
+    config: Mapped[str] = mapped_column(Text())
+    created_at: Mapped[datetime] = mapped_column()
+    updated_at: Mapped[datetime] = mapped_column()
 
 
 class VendorField(Base):

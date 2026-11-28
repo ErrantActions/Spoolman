@@ -1,5 +1,6 @@
 import { getSettings, setSetting, parseSetting } from '$lib/api/settings';
 import { parseDecimal } from '$lib/utils/numeric';
+import { storageKey } from '$lib/utils/storageKey';
 
 // Server-backed user settings (currency, round_prices, base_url) plus one
 // client-only preference (low-stock threshold, persisted to localStorage — the
@@ -17,7 +18,7 @@ class Settings {
 	async load() {
 		if (typeof localStorage !== 'undefined') {
 			// 0 g is a real threshold, so `||` can't stand in for "nothing stored".
-			const stored = parseDecimal(localStorage.getItem(LOW_THRESHOLD_KEY));
+			const stored = parseDecimal(localStorage.getItem(storageKey(LOW_THRESHOLD_KEY)));
 			if (stored !== null && stored >= 0) this.lowThreshold = stored;
 		}
 		try {
@@ -46,7 +47,7 @@ class Settings {
 	}
 	setLowThreshold(v: number) {
 		this.lowThreshold = v;
-		if (typeof localStorage !== 'undefined') localStorage.setItem(LOW_THRESHOLD_KEY, String(v));
+		if (typeof localStorage !== 'undefined') localStorage.setItem(storageKey(LOW_THRESHOLD_KEY), String(v));
 	}
 
 	/** A spool is "low" when in use and at/under the threshold. */

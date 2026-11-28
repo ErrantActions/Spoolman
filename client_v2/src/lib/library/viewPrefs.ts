@@ -24,6 +24,8 @@
 // numbers cannot produce that confusion -- restoring them can only put more on
 // screen, never less -- so they are remembered while the hiding toggles are not.
 
+import { storageKey } from '$lib/utils/storageKey';
+
 const DEFAULT_PAGE_SIZE = 20;
 
 const KEY = 'spoolman-v2-library-view';
@@ -108,7 +110,7 @@ export function rememberView(view: StoredView): void {
 function read(): string | null {
 	if (typeof localStorage === 'undefined') return null;
 	try {
-		return localStorage.getItem(KEY);
+		return localStorage.getItem(storageKey(KEY));
 	} catch {
 		// Storage disabled (private mode, blocked third-party context).
 		return null;
@@ -119,7 +121,7 @@ function write(view: StoredView): void {
 	if (typeof localStorage === 'undefined') return;
 	try {
 		localStorage.setItem(
-			KEY,
+			storageKey(KEY),
 			JSON.stringify({
 				group: view.group,
 				sort: view.sortKey,

@@ -67,6 +67,19 @@ describe('recoverFromUnauthorized', () => {
 		expect(reload).toHaveBeenCalledTimes(1);
 	});
 
+	it('keeps reload cooldowns separate for account documents without using the unscoped stamp', async () => {
+		localStorage.setItem('spoolman.auth-reload-at', String(Date.now()));
+		const account = (namespace: string) =>
+			vi.stubGlobal('document', { querySelector: () => ({ getAttribute: () => namespace }) });
+		account('account-1');
+		expect((await load())()).toBe(true);
+		account('account-2');
+		expect((await load())()).toBe(true);
+		account('account-1');
+		expect((await load())()).toBe(false);
+		expect(reload).toHaveBeenCalledTimes(2);
+	});
+
 	it('allows another attempt once the cooldown has passed', async () => {
 		const recover = await load();
 		recover();

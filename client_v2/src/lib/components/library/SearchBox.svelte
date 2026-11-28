@@ -17,6 +17,7 @@
 	import { fields } from '$lib/stores/fields.svelte';
 	import { weightAuto } from '$lib/utils/format';
 	import { parseDecimal } from '$lib/utils/numeric';
+	import { storageKey } from '$lib/utils/storageKey';
 	import type { EntityKind } from '$lib/types';
 	import * as m from '$lib/paraglide/messages';
 
@@ -35,7 +36,7 @@
 	function loadThreshold(): number {
 		if (typeof localStorage === 'undefined') return DEFAULT_THRESHOLD;
 		// 0 is a real choice on the slider (exact colour only), so keep it.
-		const n = parseDecimal(localStorage.getItem(THRESHOLD_KEY));
+		const n = parseDecimal(localStorage.getItem(storageKey(THRESHOLD_KEY)));
 		return n !== null && n >= 0 ? n : DEFAULT_THRESHOLD;
 	}
 
@@ -220,7 +221,8 @@
 	}
 
 	function persistThreshold() {
-		if (typeof localStorage !== 'undefined') localStorage.setItem(THRESHOLD_KEY, String(threshold));
+		if (typeof localStorage !== 'undefined')
+			localStorage.setItem(storageKey(THRESHOLD_KEY), String(threshold));
 	}
 
 	// "matched: <field>" label. Extra fields resolve to the field's display name;

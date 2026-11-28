@@ -7,6 +7,8 @@
 // picker of every camera, and the one the user chooses is what it opens with
 // next time.
 
+import { storageKey } from './storageKey';
+
 const KEY = 'spoolman-v2-scanner-camera';
 
 export interface Camera {
@@ -40,7 +42,7 @@ export function videoCameras(
 export function rememberedCamera(): string | null {
 	if (typeof localStorage === 'undefined') return null;
 	try {
-		return localStorage.getItem(KEY);
+		return localStorage.getItem(storageKey(KEY));
 	} catch {
 		// Storage disabled (private mode, blocked third-party context).
 		return null;
@@ -50,7 +52,7 @@ export function rememberedCamera(): string | null {
 export function rememberCamera(id: string): void {
 	if (typeof localStorage === 'undefined') return;
 	try {
-		localStorage.setItem(KEY, id);
+		localStorage.setItem(storageKey(KEY), id);
 	} catch {
 		/* nothing to do — remembering the camera is a convenience, not a requirement */
 	}

@@ -11,6 +11,7 @@ from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as PydanticValidationError
 
+from spoolman import tenant
 from spoolman.database import setting as db_setting
 from spoolman.exceptions import ItemNotFoundError
 from spoolman.settings import parse_setting
@@ -167,7 +168,13 @@ def validate_extra_field_dict(all_fields: list[ExtraField], fields_input: dict[s
             raise ValueError(f"Invalid extra field for key {key}: {e!s}") from None
 
 
-extra_field_cache: dict[EntityType, list[ExtraField]] = {}
+extra_field_cache: dict[EntityType | tuple[int, EntityType], list[ExtraField]] = {}
+
+
+def cache_key(entity: EntityType) -> EntityType | tuple[int, EntityType]:
+    """Keep mutable schemas account-scoped while preserving standalone cache keys."""
+    return (tenant.require_account(), entity) if tenant.enabled() else entity
+
 
 # Settings named extra_fields_<entity> hold the serialized registry for that entity type.
 _EXTRA_FIELDS_SETTING_PREFIX = "extra_fields_"
@@ -253,14 +260,15 @@ def invalidate_extra_field_cache(key: str) -> None:
     """
     entity_type = entity_type_of_setting(key)
     if entity_type is not None:
-        extra_field_cache.pop(entity_type, None)
+        extra_field_cache.pop(cache_key(entity_type), None)
         logger.info("Extra field cache for entity type %s invalidated.", entity_type.name)
 
 
 async def get_extra_fields(db: AsyncSession, entity_type: EntityType) -> list[ExtraField]:
     """Get all extra fields for a specific entity type."""
-    if entity_type in extra_field_cache:
-        return extra_field_cache[entity_type]
+    key = cache_key(entity_type)
+    if key in extra_field_cache:
+        return extra_field_cache[key]
 
     setting_def = parse_setting(f"extra_fields_{entity_type.name}")
     try:
@@ -275,7 +283,7 @@ async def get_extra_fields(db: AsyncSession, entity_type: EntityType) -> list[Ex
         setting_array = []
 
     fields = [ExtraField.parse_obj(obj) for obj in setting_array]
-    extra_field_cache[entity_type] = fields
+    extra_field_cache[key] = fields
     return fields
 
 
@@ -308,5 +316,5 @@ async def add_or_update_extra_field(db: AsyncSession, entity_type: EntityType, e
     setting_def = parse_setting(f"extra_fields_{entity_type.name}")
     await db_setting.update(db=db, definition=setting_def, value=json.dumps(jsonable_encoder(extra_fields)))
 
-    extra_field_cache[entity_type] = extra_fields
+    extra_field_cache[cache_key(entity_type)] = extra_fields
     logger.info("Added/updated extra field %s for entity type %s.", extra_field.key, entity_type.name)

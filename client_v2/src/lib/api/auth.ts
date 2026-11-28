@@ -18,6 +18,8 @@
 //
 // Dormant for everyone else — no proxy in front means no 401 to react to.
 
+import { storageKey } from '$lib/utils/storageKey';
+
 const COOLDOWN_KEY = 'spoolman.auth-reload-at';
 const COOLDOWN_MS = 30_000;
 
@@ -32,7 +34,7 @@ let memoryStamp = 0;
 function readStamp(): number {
 	let stored = 0;
 	try {
-		const raw = globalThis.localStorage?.getItem(COOLDOWN_KEY);
+		const raw = globalThis.localStorage?.getItem(storageKey(COOLDOWN_KEY));
 		const n = raw == null ? NaN : Number(raw);
 		if (Number.isFinite(n)) stored = n;
 	} catch {
@@ -45,7 +47,7 @@ function readStamp(): number {
 function writeStamp(at: number): void {
 	memoryStamp = at;
 	try {
-		globalThis.localStorage?.setItem(COOLDOWN_KEY, String(at));
+		globalThis.localStorage?.setItem(storageKey(COOLDOWN_KEY), String(at));
 	} catch {
 		/* see readStamp */
 	}

@@ -238,6 +238,7 @@ async def update(
 async def delete(db: AsyncSession, filament_id: int) -> None:
     """Delete a filament object."""
     filament = await get_by_id(db, filament_id)
+    await db.execute(sqlalchemy.delete(models.PrintProfile).where(models.PrintProfile.filament_id == filament_id))
     await db.delete(filament)
     try:
         await db.commit()  # Flush immediately so any errors are propagated in this request.

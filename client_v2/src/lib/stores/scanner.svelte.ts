@@ -1,9 +1,10 @@
 import { listReaders, type TagScan } from '$lib/api/scanRelay';
+import { storageKey } from '$lib/utils/storageKey';
 
 // Which NFC reader this browser listens to, and whether a scan is allowed to
 // navigate it. Per-browser, persisted to localStorage next to the other local
 // preferences (theme, list width, collapsed groups) — pairing is a property of
-// this screen sitting next to that reader, not of the account or the server, and
+// this screen sitting next to that reader, scoped to the current account, and
 // the relay is stateless about it: pooling comes from the socket path alone.
 //
 // The reader *id* is what gets persisted, and nothing else about the reader. Its
@@ -22,7 +23,7 @@ const AUTO_NAVIGATE_KEY = 'spoolman-v2-scanner-auto-navigate';
 function read(key: string): string | null {
 	if (typeof localStorage === 'undefined') return null;
 	try {
-		return localStorage.getItem(key);
+		return localStorage.getItem(storageKey(key));
 	} catch {
 		return null; // storage disabled — the browser simply starts unpaired
 	}
@@ -31,8 +32,8 @@ function read(key: string): string | null {
 function write(key: string, value: string | null) {
 	if (typeof localStorage === 'undefined') return;
 	try {
-		if (value === null) localStorage.removeItem(key);
-		else localStorage.setItem(key, value);
+		if (value === null) localStorage.removeItem(storageKey(key));
+		else localStorage.setItem(storageKey(key), value);
 	} catch {
 		/* remembering the pairing is a convenience, not a requirement */
 	}
